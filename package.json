@@ -1,0 +1,18 @@
+{
+  "name": "blog-backend",
+  "version": "1.0.0",
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "keys": "node -e \"const v=require('web-push').generateVAPIDKeys();console.log('VAPID_PUBLIC='+v.publicKey);console.log('VAPID_PRIVATE='+v.privateKey)\""
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "web-push": "^3.6.7"
+  }
+}

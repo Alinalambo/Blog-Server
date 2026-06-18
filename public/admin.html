@@ -1,0 +1,170 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Админка</title>
+<style>
+  :root{--bg:#15110e;--bg2:#1d1813;--ink:#f1e7da;--muted:#a2937f;--gold:#c9a86a;--gold-d:#a8884c;--line:rgba(201,168,106,.25);
+    --sans:"Helvetica Neue",system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    --serif:"Didot","Bodoni 72","Hoefler Text",Georgia,serif;}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);padding:22px 16px 60px}
+  .wrap{max-width:620px;margin:0 auto}
+  h1{font-family:var(--serif);font-weight:500;font-size:26px;text-align:center;margin:6px 0 18px}
+  h2{font-family:var(--serif);font-weight:500;font-size:19px;margin:26px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}
+  h3{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin:18px 0 8px}
+  label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+  input,textarea{width:100%;font:inherit;color:var(--ink);background:#100c09;border:1px solid var(--line);border-radius:9px;padding:11px}
+  input:focus,textarea:focus{outline:none;border-color:var(--gold)}
+  textarea{resize:vertical;min-height:64px;line-height:1.5}
+  .btn{border:none;border-radius:30px;padding:13px 24px;font:inherit;font-weight:600;letter-spacing:.12em;text-transform:uppercase;font-size:12px;
+    cursor:pointer;background:linear-gradient(135deg,var(--gold),var(--gold-d));color:#15110e}
+  .btn.full{width:100%;margin-top:14px}
+  .ghost{background:none;border:1px solid var(--line);color:var(--muted)}
+  .card{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+  .msg{font-size:13px;margin-top:10px;min-height:18px}
+  .ok{color:#7fcf9f}.err{color:#e2867f}
+  .hint{font-size:12px;color:var(--muted);line-height:1.6}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .pill{font-size:12px;color:var(--gold);border:1px solid var(--line);border-radius:20px;padding:4px 12px}
+  #app{display:none}
+</style>
+
+<div class="wrap">
+  <h1>Панель управления</h1>
+
+  <!-- ВХОД -->
+  <div id="login" class="card">
+    <label>Пароль</label>
+    <input id="pw" type="password" placeholder="введите пароль" autocomplete="current-password">
+    <button class="btn full" id="loginBtn">Войти</button>
+    <div class="msg" id="loginMsg"></div>
+  </div>
+
+  <!-- ПАНЕЛЬ -->
+  <div id="app">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px">
+      <span class="pill" id="subInfo">подписчиков: …</span>
+      <button class="ghost btn" id="logoutBtn" style="padding:8px 16px">Выйти</button>
+    </div>
+
+    <h2>Уведомление клиентам</h2>
+    <div class="card">
+      <label>Заголовок</label>
+      <input id="nTitle" placeholder="например: Новая запись">
+      <label>Текст</label>
+      <textarea id="nBody" placeholder="короткий текст уведомления"></textarea>
+      <button class="btn full" id="sendBtn">Разослать всем</button>
+      <div class="msg" id="sendMsg"></div>
+      <p class="hint">Уведомление получат все, кто установил страницу и включил уведомления. Текст пишешь сама.</p>
+    </div>
+
+    <h2>Контент страницы</h2>
+    <div class="card">
+      <label>Имя</label>
+      <input id="cName" placeholder="имя на странице">
+      <label>Фото для шапки (ссылка)</label>
+      <input id="cHero" placeholder="https://...jpg">
+      <label>Галерея — по одной ссылке в строке</label>
+      <textarea id="cGallery" placeholder="https://...1.jpg&#10;https://...2.jpg"></textarea>
+      <label>Контакты — по строке в формате: Подпись | ссылка</label>
+      <textarea id="cContacts" placeholder="Telegram | https://t.me/...&#10;WhatsApp | https://wa.me/...&#10;Email | mailto:..."></textarea>
+
+      <h3>Тексты по языкам</h3>
+      <div id="langFields"></div>
+
+      <button class="btn full" id="saveBtn">Сохранить контент</button>
+      <div class="msg" id="saveMsg"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const PWKEY = "admin_pw";
+const LANGS = [["pl","Polski"],["ru","Русский"],["uk","Українська"],["en","English"]];
+
+function getPw(){ try{ return sessionStorage.getItem(PWKEY) || ""; }catch(e){ return ""; } }
+function setPw(v){ try{ sessionStorage.setItem(PWKEY, v); }catch(e){} }
+
+async function api(path, method="GET", body){
+  const r = await fetch(path, {
+    method,
+    headers: { "Content-Type":"application/json", "x-admin-password": getPw() },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if(r.status === 401) throw new Error("unauthorized");
+  if(!r.ok) throw new Error("error " + r.status);
+  return r.json();
+}
+
+/* поля языков */
+$("langFields").innerHTML = LANGS.map(([code,name])=>`
+  <div style="border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px">
+    <div style="color:var(--gold);font-size:13px;margin-bottom:6px">${name}</div>
+    <label>Строчка под именем</label><input id="tag_${code}" placeholder="например: Вена · по записи">
+    <label>Био</label><textarea id="bio_${code}"></textarea>
+    <label>Политика конфиденциальности</label><textarea id="priv_${code}"></textarea>
+  </div>`).join("");
+
+/* вход */
+$("loginBtn").onclick = async ()=>{
+  setPw($("pw").value);
+  $("loginMsg").textContent = "Проверяю…"; $("loginMsg").className = "msg";
+  try{
+    const r = await api("/api/admin/check");
+    $("login").style.display = "none";
+    $("app").style.display = "block";
+    $("subInfo").textContent = "подписчиков: " + (r.subscribers ?? 0);
+    await loadContent();
+  }catch(e){
+    $("loginMsg").textContent = "Неверный пароль."; $("loginMsg").className = "msg err";
+  }
+};
+$("logoutBtn").onclick = ()=>{ setPw(""); location.reload(); };
+
+/* контент */
+function linesToArr(t){ return (t||"").split("\n").map(s=>s.trim()).filter(Boolean); }
+function parseContacts(t){
+  return linesToArr(t).map(l=>{ const i=l.indexOf("|"); return i<0 ? {label:l,url:""} : {label:l.slice(0,i).trim(), url:l.slice(i+1).trim()}; });
+}
+async function loadContent(){
+  const c = await api("/api/admin/content");
+  $("cName").value = c.name || "";
+  $("cHero").value = c.heroImage || "";
+  $("cGallery").value = (c.gallery||[]).join("\n");
+  $("cContacts").value = (c.contacts||[]).map(x=>`${x.label} | ${x.url}`).join("\n");
+  LANGS.forEach(([code])=>{
+    const L = (c.i18n && c.i18n[code]) || {};
+    $("tag_"+code).value = L.tagline || "";
+    $("bio_"+code).value = L.bio || "";
+    $("priv_"+code).value = L.privacy || "";
+  });
+}
+$("saveBtn").onclick = async ()=>{
+  const i18n = {};
+  LANGS.forEach(([code])=>{ i18n[code] = { tagline:$("tag_"+code).value, bio:$("bio_"+code).value, privacy:$("priv_"+code).value }; });
+  const content = {
+    name: $("cName").value,
+    heroImage: $("cHero").value,
+    gallery: linesToArr($("cGallery").value),
+    contacts: parseContacts($("cContacts").value),
+    i18n
+  };
+  $("saveMsg").textContent = "Сохраняю…"; $("saveMsg").className = "msg";
+  try{ await api("/api/admin/content","POST",content); $("saveMsg").textContent = "Сохранено ✓"; $("saveMsg").className = "msg ok"; }
+  catch(e){ $("saveMsg").textContent = "Ошибка: " + e.message; $("saveMsg").className = "msg err"; }
+};
+
+/* рассылка */
+$("sendBtn").onclick = async ()=>{
+  const title = $("nTitle").value.trim();
+  if(!title){ $("sendMsg").textContent = "Впишите заголовок."; $("sendMsg").className = "msg err"; return; }
+  $("sendMsg").textContent = "Отправляю…"; $("sendMsg").className = "msg";
+  try{
+    const r = await api("/api/admin/broadcast","POST",{ title, body:$("nBody").value.trim() });
+    $("sendMsg").textContent = `Отправлено: ${r.sent}` + (r.removed ? `, удалено неактивных: ${r.removed}` : "");
+    $("sendMsg").className = "msg ok";
+  }catch(e){ $("sendMsg").textContent = "Ошибка: " + e.message; $("sendMsg").className = "msg err"; }
+};
+
+/* если пароль уже в сессии — сразу пробуем войти */
+if(getPw()){ $("loginBtn").click(); }
+</script>
