@@ -5,6 +5,8 @@ const cors = require("cors");
 const webpush = require("web-push");
 const fs = require("fs");
 const path = require("path");
+let geoip = null;
+try { geoip = require("geoip-lite"); } catch (e) { console.warn("geoip-lite не установлен — страна по IP будет недоступна."); }
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
@@ -147,6 +149,8 @@ app.post("/api/visit", (req, res) => {
   const hash = clip(fp.hash, 64);
   const visitorId = clip(fp.visitorId, 64);
   const now = Date.now();
+  const ip = (req.headers["x-forwarded-for"] || req.ip || "").toString().split(",")[0].trim();
+  const geo = (geoip && ip) ? geoip.lookup(ip) : null;
   if (hash) {
     const d = db.devices[hash] || { hash, firstSeen: now, visits: 0 };
     d.lastSeen = now;
@@ -154,6 +158,7 @@ app.post("/api/visit", (req, res) => {
     d.visitorId = visitorId || d.visitorId || "";
     d.ua = clip(fp.ua, 300) || d.ua || "";
     d.attrs = (fp.attrs && typeof fp.attrs === "object") ? fp.attrs : (d.attrs || {});
+    if (geo) { d.country = geo.country || d.country || ""; d.city = geo.city || d.city || ""; d.ipTz = geo.timezone || d.ipTz || ""; }
     db.devices[hash] = d;
     const keys = Object.keys(db.devices);
     if (keys.length > 1000) {
@@ -239,11 +244,15 @@ app.get("/api/admin/devices", checkAdmin, (req, res) => {
   const msgs = db.messages || [];
   const msgCount = {};
   for (const m of msgs) { const h = (m.fp && m.fp.hash) || ""; if (h) msgCount[h] = (msgCount[h] || 0) + 1; }
-  const list = Object.values(db.devices || {}).map(d => ({
-    ...d,
-    messages: msgCount[d.hash] || 0,
-    blocked: isBlocked({ hash: d.hash, visitorId: d.visitorId })
-  })).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+  const list = Object.values(db.devices || {}).map(d => {
+    const devTz = (d.attrs && d.attrs.tz) || "";
+    return {
+      ...d,
+      messages: msgCount[d.hash] || 0,
+      blocked: isBlocked({ hash: d.hash, visitorId: d.visitorId }),
+      tzMismatch: !!(devTz && d.ipTz && devTz !== d.ipTz)
+    };
+  }).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
   res.json({ devices: list, blocked: db.blocked });
 });
 
